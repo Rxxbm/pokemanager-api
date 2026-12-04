@@ -3,11 +3,10 @@ import { GetTrainerTeamUseCase } from '@application/useCases/getTrainerTeam';
 import { CaptureController } from '@infrastructure/http/controllers/capture.controller';
 import { PrismaTrainerRepository } from '@infrastructure/database/prisma/prismaTrainer.repository';
 import { PrismaCaptureRepository } from '@infrastructure/database/prisma/prismaCapture.repository';
-import { FetchPokeApiGateway } from '@infrastructure/providers/fetchPokeApi.gateway';
+import { pokeApiGateway } from './makeProviders.factory';
 
 const trainerRepository = new PrismaTrainerRepository();
 const captureRepository = new PrismaCaptureRepository();
-const pokeApiGateway = new FetchPokeApiGateway();
 
 export function makeCaptureController(): CaptureController {
   const capturePokemonUseCase = new CapturePokemonUseCase(

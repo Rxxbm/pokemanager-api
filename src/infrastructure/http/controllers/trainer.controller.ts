@@ -1,18 +1,13 @@
 import { Request, Response } from 'express';
-import { Trainer } from '@domain/entities/trainer.entity';
 import { CreateTrainerUseCase } from '@application/useCases/createTrainer';
 import { UpdateTrainerUseCase } from '@application/useCases/updateTrainer';
 import { GetTrainerByIdUseCase } from '@application/useCases/getTrainerById';
 import { ListTrainersUseCase } from '@application/useCases/listTrainers';
+import { UpdateTrainerRoleUseCase } from '@application/useCases/updateTrainerRole';
+import { toTrainerDTO } from '@application/dtos/trainer.dto';
 
-function formatTrainer(trainer: Trainer) {
-  return {
-    id: trainer.id,
-    name: trainer.name,
-    email: trainer.email,
-    city: trainer.city,
-  };
-}
+// O DTO serializa campo a campo: o hash da senha nunca sai na resposta
+const formatTrainer = toTrainerDTO;
 
 export class TrainerController {
   constructor(
@@ -20,6 +15,7 @@ export class TrainerController {
     private getTrainerByIdUseCase: GetTrainerByIdUseCase,
     private createTrainerUseCase: CreateTrainerUseCase,
     private updateTrainerUseCase: UpdateTrainerUseCase,
+    private updateTrainerRoleUseCase: UpdateTrainerRoleUseCase,
   ) {}
 
   async list(req: Request, res: Response): Promise<Response> {
@@ -36,12 +32,13 @@ export class TrainerController {
   }
 
   async create(req: Request, res: Response): Promise<Response> {
-    const { name, email, city } = req.body;
+    const { name, email, city, password } = req.body;
 
     const trainer = await this.createTrainerUseCase.execute({
       name,
       email,
       city,
+      password,
     });
 
     return res.status(201).json({
@@ -63,6 +60,20 @@ export class TrainerController {
     return res.status(200).json({
       message: 'Treinador atualizado com sucesso!',
       data: formatTrainer(trainer),
+    });
+  }
+
+  // PATCH /trainers/:id/role (RBAC: GYM_LEADER / ADMIN)
+  async updateRole(req: Request, res: Response): Promise<Response> {
+    const trainer = await this.updateTrainerRoleUseCase.execute({
+      trainerId: String(req.params.id),
+      role: req.body.role,
+      actorRole: req.user!.role,
+    });
+
+    return res.status(200).json({
+      message: 'Papel do Treinador atualizado com sucesso!',
+      data: trainer,
     });
   }
 }

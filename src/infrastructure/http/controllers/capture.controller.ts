@@ -3,7 +3,7 @@ import { Capture, MAX_TEAM_SIZE } from '@domain/entities/capture.entity';
 import { CapturePokemonUseCase } from '@application/useCases/capturePokemon';
 import { GetTrainerTeamUseCase } from '@application/useCases/getTrainerTeam';
 
-function formatCapture(capture: Capture) {
+export function formatCapture(capture: Capture) {
   return {
     id: capture.id,
     pokedexNumber: capture.pokedexNumber,

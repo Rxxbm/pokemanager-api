@@ -1,12 +1,17 @@
 import { Request, Response, NextFunction } from 'express';
 import { AppError } from '@domain/errors/app.error';
+import { logger } from '@infrastructure/observability/logger';
+
+interface HttpParserError extends Error {
+  type?: string;
+  status?: number;
+}
 
 export function errorHandler(
   error: Error,
   req: Request,
   res: Response,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  next: NextFunction,
+  _next: NextFunction,
 ) {
   // 1. Tratamento de erros conhecidos da aplicação (AppError)
   if (error instanceof AppError) {
@@ -18,8 +23,10 @@ export function errorHandler(
     });
   }
 
-  // 2. JSON malformado no corpo da requisição (erro do express.json)
-  if (error instanceof SyntaxError && 'body' in error) {
+  // 2. Erros do body-parser: JSON malformado (400) ou payload grande (413)
+  const parserError = error as HttpParserError;
+
+  if (parserError.type === 'entity.parse.failed') {
     return res.status(400).json({
       status: 'error',
       statusCode: 400,
@@ -27,10 +34,21 @@ export function errorHandler(
     });
   }
 
-  // 3. Log interno para erros não mapeados (Crashes/Bugs de runtime)
-  console.error('💥 [Uncaught Exception]:', error);
+  if (parserError.type === 'entity.too.large') {
+    return res.status(413).json({
+      status: 'error',
+      statusCode: 413,
+      message: 'Payload maior que o limite permitido.',
+    });
+  }
 
-  // 4. Resposta genérica para o cliente em caso de erro 500
+  // 3. Log estruturado para erros não mapeados (Crashes/Bugs de runtime)
+  logger.error(
+    { err: error, method: req.method, url: req.originalUrl },
+    '[Uncaught Exception]',
+  );
+
+  // 4. Resposta genérica: nunca vaza stack trace para o cliente
   return res.status(500).json({
     status: 'error',
     statusCode: 500,
