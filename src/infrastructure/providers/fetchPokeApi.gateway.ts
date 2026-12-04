@@ -3,6 +3,7 @@ import {
   PokedexPokemon,
 } from '@domain/providers/pokeApi.gateway';
 import { ExternalServiceError } from '@domain/errors/domain.errors';
+import { logger } from '@infrastructure/observability/logger';
 
 const DEFAULT_BASE_URL = 'https://pokeapi.co/api/v2';
 const TIMEOUT_MS = 5000;
@@ -48,9 +49,7 @@ const toPokedexPokemon = (body: PokeApiPokemonResponse): PokedexPokemon => {
 };
 
 export class FetchPokeApiGateway implements IPokeApiGateway {
-  constructor(
-    private baseUrl = process.env.POKEAPI_BASE_URL || DEFAULT_BASE_URL,
-  ) {}
+  constructor(private baseUrl = DEFAULT_BASE_URL) {}
 
   async findByName(name: string): Promise<PokedexPokemon | null> {
     const url = `${this.baseUrl}/pokemon/${encodeURIComponent(name.toLowerCase())}`;
@@ -59,7 +58,7 @@ export class FetchPokeApiGateway implements IPokeApiGateway {
     try {
       response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch (error) {
-      console.error('💥 [pokeapi]: Falha ao consultar a PokéAPI:', error);
+      logger.error({ err: error }, '[pokeapi]: Falha ao consultar a PokéAPI');
 
       const isTimeout = error instanceof Error && error.name === 'TimeoutError';
       throw new ExternalServiceError(

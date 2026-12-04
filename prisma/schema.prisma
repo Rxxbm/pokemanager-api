@@ -25,16 +25,40 @@ model Pokemon {
   @@map("pokemons")
 }
 
+// Papéis de acesso (RBAC)
+enum Role {
+  TRAINER
+  GYM_LEADER
+  ADMIN
+}
+
 model Trainer {
-  id        String   @id @default(uuid()) @db.Uuid
-  name      String   @db.VarChar(150)
-  email     String   @unique @db.VarChar(255)
-  city      String   @db.VarChar(100)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
-  pokemons  Pokemon[]
-  captures  Capture[]
+  id            String         @id @default(uuid()) @db.Uuid
+  name          String         @db.VarChar(150)
+  email         String         @unique @db.VarChar(255)
+  city          String         @db.VarChar(100)
+  // Hash bcrypt da senha (nunca exposto no JSON)
+  password      String         @db.VarChar(255)
+  role          Role           @default(TRAINER)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz()
+  pokemons      Pokemon[]
+  captures      Capture[]
+  refreshTokens RefreshToken[]
 
   @@map("trainers")
+}
+
+// Refresh Tokens opacos (guardados como hash SHA-256) para renovação de sessão
+model RefreshToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique @map("token_hash") @db.VarChar(64)
+  trainerId String   @map("trainer_id") @db.Uuid
+  trainer   Trainer  @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz()
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@index([trainerId])
+  @@map("refresh_tokens")
 }
 
 // Pokémons capturados por um treinador (dados vindos da PokéAPI)

@@ -19,7 +19,7 @@ export class UpdateTrainerUseCase {
     }
 
     const updated = new Trainer({
-      id: existing.id,
+      ...existing.toProps(),
       name: data.name ?? existing.name,
       email: data.email ?? existing.email,
       city: data.city ?? existing.city,

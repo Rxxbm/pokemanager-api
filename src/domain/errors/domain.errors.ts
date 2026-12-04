@@ -15,6 +15,20 @@ export class ConflictError extends AppError {
   }
 }
 
+/** 401 — "Não autenticado": token ausente, inválido, expirado ou revogado. */
+export class UnauthorizedError extends AppError {
+  constructor(message = 'Não autenticado.') {
+    super(message, 401);
+  }
+}
+
+/** 403 — "Não autorizado": autenticado, mas sem permissão para a ação. */
+export class ForbiddenError extends AppError {
+  constructor(message = 'Acesso não autorizado para este recurso.') {
+    super(message, 403);
+  }
+}
+
 export class BusinessRuleError extends AppError {
   constructor(message: string, details?: unknown) {
     super(message, 422, details);

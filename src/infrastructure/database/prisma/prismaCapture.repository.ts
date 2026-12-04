@@ -27,6 +27,11 @@ export class PrismaCaptureRepository implements ICaptureRepository {
     await prisma.capture.create({ data: { ...data, ...stats } });
   }
 
+  async findById(id: string): Promise<Capture | null> {
+    const row = await prisma.capture.findUnique({ where: { id } });
+    return row ? toEntity(row) : null;
+  }
+
   async countActiveByTrainer(trainerId: string): Promise<number> {
     return await prisma.capture.count({ where: { trainerId, active: true } });
   }
@@ -38,5 +43,9 @@ export class PrismaCaptureRepository implements ICaptureRepository {
     });
 
     return rows.map(toEntity);
+  }
+
+  async release(id: string): Promise<void> {
+    await prisma.capture.update({ where: { id }, data: { active: false } });
   }
 }
