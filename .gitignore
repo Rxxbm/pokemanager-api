@@ -1,3 +1,9 @@
 node_modules
 dist
+coverage
 .env
+
+# Materiais locais (não versionar)
+ROTEIRO*.md
+*.pdf
+*:Zone.Identifier
