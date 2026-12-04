@@ -1,0 +1,97 @@
+name: CI - Quality, Build & Tests
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci-pipeline:
+    name: Lint, Build & Automated Tests
+    runs-on: ubuntu-latest
+
+    # Banco PostgreSQL efêmero exclusivo para esta execução da pipeline
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: poke_user
+          POSTGRES_PASSWORD: poke_password
+          POSTGRES_DB: pokemanager_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    # Variáveis injetadas em todos os steps (validadas pelo env.ts com Zod)
+    env:
+      NODE_ENV: test
+      PORT: 3333
+      DATABASE_URL: postgresql://poke_user:poke_password@localhost:5432/pokemanager_test?schema=public
+      JWT_SECRET: ci_pipeline_super_secret_jwt_key_minimum_32_characters
+      JWT_EXPIRES_IN: 15m
+      FRONTEND_URL: http://localhost:3000
+      RATE_LIMIT_MAX: 1000
+      AUTH_RATE_LIMIT_MAX: 10
+      POKEAPI_BASE_URL: https://pokeapi.co/api/v2
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Setup Prisma Client
+        run: npx prisma generate
+
+      - name: Run Linter & Typecheck
+        run: |
+          npm run lint
+          npm run typecheck
+
+      - name: Apply Database Migrations
+        run: npx prisma migrate deploy
+
+      - name: Run Automated Tests with Coverage
+        run: npm run test:ci
+
+      - name: Build Application
+        run: npm run build
+
+      - name: Upload Coverage Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 7
+
+  docker-build:
+    name: Docker Multi-Stage Build
+    runs-on: ubuntu-latest
+    needs: ci-pipeline
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build production image
+        run: docker build -t pokemanager-api:ci .
+
+      - name: Audit image (non-root user)
+        run: test "$(docker run --rm --entrypoint whoami pokemanager-api:ci)" = "node"

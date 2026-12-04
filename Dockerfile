@@ -1,48 +1,61 @@
-# ==========================================
-# Estágio 1: Build (Compilação do TypeScript)
-# ==========================================
-FROM node:26-alpine AS builder
+# ==============================================================================
+# ESTÁGIO 1: Dependências de Produção (deps)
+# ==============================================================================
+FROM node:24-alpine AS deps
+WORKDIR /app
 
-WORKDIR /usr/src/app
-
-# O Prisma precisa do OpenSSL no Alpine
+# OpenSSL é necessário para os engines do Prisma no Alpine Linux
 RUN apk add --no-cache openssl
 
-COPY package*.json ./
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
 
-# Instala todas as dependências (incluindo devDependencies para compilar)
+# ==============================================================================
+# ESTÁGIO 2: Compilação e Geração de Artefatos (builder)
+# ==============================================================================
+FROM node:24-alpine AS builder
+WORKDIR /app
+
+RUN apk add --no-cache openssl
+
+COPY package.json package-lock.json ./
 RUN npm ci
 
-COPY . .
+COPY tsconfig.json tsconfig.build.json ./
+COPY prisma ./prisma
+COPY src ./src
 
-# Gera o Prisma Client, compila o TypeScript e resolve os aliases
-# (prisma generate + tsc + tsc-alias)
+# prisma generate + tsc (tsconfig.build.json) + tsc-alias  ->  dist/
 RUN npm run build
 
-# ==========================================
-# Estágio 2: Runner (Ambiente de Execução)
-# ==========================================
-FROM node:26-alpine AS runner
-
-WORKDIR /usr/src/app
+# ==============================================================================
+# ESTÁGIO 3: Imagem Final de Execução (runner)
+# ==============================================================================
+FROM node:24-alpine AS runner
+WORKDIR /app
 
 ENV NODE_ENV=production
+ENV PORT=3333
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false
 
 RUN apk add --no-cache openssl
 
-COPY package*.json ./
-COPY prisma ./prisma
+# Copia apenas o estritamente necessário: sem src/, testes ou devDependencies
+COPY --from=deps --chown=node:node /app/node_modules ./node_modules
+COPY --from=builder --chown=node:node /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=builder --chown=node:node /app/dist ./dist
+COPY --from=builder --chown=node:node /app/prisma ./prisma
+COPY --chown=node:node package.json ./
 
-# Instala APENAS as dependências de produção (prisma CLI incluso para o migrate deploy)
-RUN npm ci --omit=dev
-
-# Gera o Prisma Client no ambiente de execução
-RUN npx prisma generate
-
-# Copia a pasta /dist gerada no estágio de build
-COPY --from=builder /usr/src/app/dist ./dist
+# Hardening: executa como o usuário não-root nativo da imagem Node
+USER node
 
 EXPOSE 3333
 
-# O rootDir do tsconfig é "./", então o build gera dist/src/...
-CMD ["node", "dist/src/main/server.js"]
+# Healthcheck profundo (API + PostgreSQL)
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -qO- "http://127.0.0.1:${PORT}/health" > /dev/null || exit 1
+
+# 1. Aplica as migrations pendentes  2. Cria o ADMIN inicial (se SEED_ADMIN_* definidas)
+# 3. "exec" troca o shell pelo Node (PID 1), que recebe o SIGTERM do graceful shutdown
+CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main/scripts/seedAdmin.js && exec node dist/main/server.js"]
